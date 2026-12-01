@@ -163,6 +163,18 @@ configuration (PBO near 0, DSR significant); the sign convention of $\lambda$; a
 - Bailey, D. H., López de Prado, M. (2012). *The Sharpe Ratio Efficient Frontier.* Journal of
   Risk 15(2), 3-44 (PSR and MinTRL).
 
+## Disclaimer
+
+Research code, written to answer one question and report the result. Nothing here is investment advice. This project is not affiliated with or endorsed by any company, platform or data provider named in it.
+
+## Contributing
+
+Issues and pull requests are welcome. For a larger change, please open an issue first to agree on the approach, and add a test with every fix.
+
 ## License
 
 MIT, © 2026 Emilio Gappa.
+
+---
+
+Built and maintained by [Emilio Gappa](https://gappa.me) · [LinkedIn](https://www.linkedin.com/in/emiliogappa/)
