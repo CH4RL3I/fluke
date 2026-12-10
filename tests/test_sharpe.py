@@ -2,6 +2,7 @@ import math
 from statistics import NormalDist
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from conftest import noise_matrix, signal_matrix
@@ -88,6 +89,27 @@ def test_dsr_single_strategy_reduces_to_psr():
     assert res.n_trials == 1
     assert res.sr0 == 0.0
     assert res.dsr == pytest.approx(res.psr)
+
+
+def test_dsr_counts_flat_trials_without_using_them_for_sharpe_variance():
+    returns = pd.DataFrame(
+        {"flat": [100, 100, 100, 100], "neutral": [-1, 0, 1, 0], "winner": [0, 1, 2, np.nan]}
+    )
+
+    res = deflated_sharpe_best(returns)
+
+    # Valid Sharpes are 0 and 1 (sample variance 1/2), but there were three trials.
+    gamma = 0.5772156649
+    sr0 = (1 - gamma) * N01.inv_cdf(2 / 3) + gamma * N01.inv_cdf(1 - 1 / (3 * math.e))
+    sr0 /= math.sqrt(2)
+    assert res.best == "winner"
+    assert res.n_trials == 3
+    assert res.n_obs == 3
+    assert res.sharpe == pytest.approx(1.0)
+    assert res.sr0 == pytest.approx(sr0)
+    # With skew 0 and kurtosis 1.5, the winner has a Sharpe variance term of 9/8.
+    assert res.psr == pytest.approx(N01.cdf(4 / 3))
+    assert res.dsr == pytest.approx(N01.cdf((1 - sr0) * 4 / 3))
 
 
 def test_dsr_noise_not_significant():
