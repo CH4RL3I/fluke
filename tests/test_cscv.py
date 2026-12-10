@@ -6,6 +6,19 @@ from conftest import noise_matrix, signal_matrix
 from overfit import cscv_pbo, sharpe_ratio
 
 
+def test_each_in_sample_winner_loses_on_the_complement():
+    returns = [[1, -3], [3, -1], [-3, 1], [-1, 3]]
+
+    result = cscv_pbo(returns, n_blocks=2)
+
+    # Each winner has mean 2 and sample deviation sqrt(2), then mean -2 out of sample.
+    np.testing.assert_allclose(result.is_sharpe, [np.sqrt(2)] * 2)
+    np.testing.assert_allclose(result.oos_sharpe, [-np.sqrt(2)] * 2)
+    np.testing.assert_allclose(result.logits, [-np.log(2)] * 2)  # rank 1 of 2 gives odds 1:2
+    assert result.pbo == 1.0
+    assert result.prob_loss == 1.0
+
+
 def test_noise_pbo_is_high():
     pbos = [cscv_pbo(noise_matrix(seed), 16).pbo for seed in range(12)]
     # iid noise: PBO ~ 0.5 on average (40-seed check: 0.50), but noisy for a single draw
@@ -99,3 +112,20 @@ def test_rejects_nan_and_too_short():
 def test_max_combinations_guard(noise):
     with pytest.raises(ValueError, match="max_combinations"):
         cscv_pbo(noise, 32)
+
+
+def test_combination_limit_allows_the_exact_number_of_splits():
+    returns = np.array([[0, 0], [1, 2], [1, 0], [3, 1]])
+
+    assert cscv_pbo(returns, n_blocks=2, max_combinations=2).n_combinations == 2
+    with pytest.raises(ValueError, match="max_combinations"):
+        cscv_pbo(returns, n_blocks=2, max_combinations=1)
+
+
+def test_large_flat_strategy_does_not_hide_small_variable_returns():
+    returns = np.column_stack((np.array([1.0, 3.0, -1.0, -3.0]) * 1e-12, [1e3] * 4))
+
+    result = cscv_pbo(returns, n_blocks=2)
+
+    np.testing.assert_allclose(result.is_sharpe, [np.sqrt(2), 0.0])
+    np.testing.assert_allclose(result.oos_sharpe, [-np.sqrt(2), 0.0])

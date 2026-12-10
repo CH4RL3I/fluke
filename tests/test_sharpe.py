@@ -2,6 +2,7 @@ import math
 from statistics import NormalDist
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from conftest import noise_matrix, signal_matrix
@@ -57,6 +58,23 @@ def test_series_end_to_end_against_hand_values():
     assert deflated_sharpe_ratio(r, 50, 0.05) == pytest.approx(N01.cdf(z0))
 
 
+def test_asymmetric_returns_use_population_moments_and_requested_confidence():
+    returns = [0.0, 0.0, 3.0]
+    sr = 1 / math.sqrt(3)
+    # Central moments are m2=2, m3=2, m4=6, so skew is 1/sqrt(2) and kurtosis is 1.5.
+    variance = 1 - sr / math.sqrt(2) + sr**2 / 8
+    assert probabilistic_sharpe_ratio(returns) == pytest.approx(
+        N01.cdf(sr * math.sqrt(2 / variance))
+    )
+    assert min_track_record_length(returns, alpha=0.1) == pytest.approx(
+        1 + variance * (N01.inv_cdf(0.9) / sr) ** 2
+    )
+
+
+def test_sharpe_ratio_is_scale_invariant_for_tiny_nonconstant_returns():
+    assert sharpe_ratio([0.0, 1e-14, 2e-14]) == pytest.approx(1.0)
+
+
 def test_psr_monotone_and_half_at_benchmark():
     r = np.random.default_rng(1).normal(0.001, 0.01, 500)
     sr = sharpe_ratio(r)
@@ -88,6 +106,38 @@ def test_dsr_single_strategy_reduces_to_psr():
     assert res.n_trials == 1
     assert res.sr0 == 0.0
     assert res.dsr == pytest.approx(res.psr)
+
+
+def test_dsr_uses_zero_variance_when_only_one_trial_has_a_defined_sharpe():
+    returns = pd.DataFrame({"flat": [100.0, 100.0, 100.0], "variable": [0.0, 1.0, 2.0]})
+
+    res = deflated_sharpe_best(returns)
+
+    assert res.best == "variable"
+    assert res.n_trials == 2
+    assert res.sr0 == 0.0
+    assert res.dsr == pytest.approx(res.psr)
+
+
+def test_dsr_counts_flat_trials_without_using_them_for_sharpe_variance():
+    returns = pd.DataFrame(
+        {"flat": [100, 100, 100, 100], "neutral": [-1, 0, 1, 0], "winner": [0, 1, 2, np.nan]}
+    )
+
+    res = deflated_sharpe_best(returns)
+
+    # Valid Sharpes are 0 and 1 (sample variance 1/2), but there were three trials.
+    gamma = 0.5772156649
+    sr0 = (1 - gamma) * N01.inv_cdf(2 / 3) + gamma * N01.inv_cdf(1 - 1 / (3 * math.e))
+    sr0 /= math.sqrt(2)
+    assert res.best == "winner"
+    assert res.n_trials == 3
+    assert res.n_obs == 3
+    assert res.sharpe == pytest.approx(1.0)
+    assert res.sr0 == pytest.approx(sr0)
+    # With skew 0 and kurtosis 1.5, the winner has a Sharpe variance term of 9/8.
+    assert res.psr == pytest.approx(N01.cdf(4 / 3))
+    assert res.dsr == pytest.approx(N01.cdf((1 - sr0) * 4 / 3))
 
 
 def test_dsr_noise_not_significant():
