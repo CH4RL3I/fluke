@@ -112,3 +112,20 @@ def test_rejects_nan_and_too_short():
 def test_max_combinations_guard(noise):
     with pytest.raises(ValueError, match="max_combinations"):
         cscv_pbo(noise, 32)
+
+
+def test_combination_limit_allows_the_exact_number_of_splits():
+    returns = np.array([[0, 0], [1, 2], [1, 0], [3, 1]])
+
+    assert cscv_pbo(returns, n_blocks=2, max_combinations=2).n_combinations == 2
+    with pytest.raises(ValueError, match="max_combinations"):
+        cscv_pbo(returns, n_blocks=2, max_combinations=1)
+
+
+def test_large_flat_strategy_does_not_hide_small_variable_returns():
+    returns = np.column_stack((np.array([1.0, 3.0, -1.0, -3.0]) * 1e-12, [1e3] * 4))
+
+    result = cscv_pbo(returns, n_blocks=2)
+
+    np.testing.assert_allclose(result.is_sharpe, [np.sqrt(2), 0.0])
+    np.testing.assert_allclose(result.oos_sharpe, [-np.sqrt(2), 0.0])
